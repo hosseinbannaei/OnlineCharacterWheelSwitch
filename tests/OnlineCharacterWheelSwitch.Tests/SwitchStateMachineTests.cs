@@ -93,6 +93,8 @@ namespace OnlineCharacterWheelSwitch.Tests
             public void ActivateOnlineMode() => OnlineActive = true;
             public void DeactivateOnlineMode(ModConfig config) => OnlineActive = false;
             public void EnsureTrueMpModelHash() { }
+            public IReadOnlyList<WeaponSnapshot> LoadFallbackOnlineWeapons(string gender) =>
+                new[] { new WeaponSnapshot(0x83BF0278u, 500, 1) };
         }
 
         private sealed class FakeHudBridge : IHudBridge

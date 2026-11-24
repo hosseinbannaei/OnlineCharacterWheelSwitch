@@ -35,7 +35,6 @@ namespace OnlineCharacterWheelSwitch.Shvdn
         private Type _pdmType;
 
         private bool _resolvedTypes;
-        private bool _onlineActivatedInSession;
 
         public ShvdnPocBridge(ILogger logger, string scriptsDirectory)
         {
@@ -137,7 +136,14 @@ namespace OnlineCharacterWheelSwitch.Shvdn
 
             try
             {
-                // Keep POC's own model swap hotkeys/auto-load disabled; our wheel switch owns transitions.
+                string gender = GetPreferredGender();
+                string genderFolder = gender == "M" ? "Male" : "Female";
+                string dataIniPath = Path.Combine(_pocFolder, genderFolder, "Data.ini");
+                string weaponsIniPath = Path.Combine(_pocFolder, genderFolder, "Weapons.ini");
+
+                // Initialize gender/path statics before menu & outfit setup so POC never falls back to null/Male defaults.
+                SetStaticField(_class1Type, "LastGender", gender);
+                SetStaticField(_class1Type, "GenderString", genderFolder);
                 SetStaticField(_class1Type, "ChangeModelOnLoad", false);
                 SetStaticField(_class1Type, "Change_Model_On_Hit_Manual_Key", false);
                 SetStaticField(_class1Type, "Disable_Char_Switch_on_Left_Alt", false);
@@ -148,6 +154,24 @@ namespace OnlineCharacterWheelSwitch.Shvdn
                 SetStaticField(_class1Type, "SetClothes", false);
                 SetStaticField(_class1Type, "SetupCharacterCustomizerBlips", true);
 
+                if (_characterMenuType != null)
+                {
+                    SetStaticField(_characterMenuType, "CurrentPlayer_loadIni", genderFolder + "\\Data.ini");
+                    SetStaticField(_characterMenuType, "CurrentPlayer_PresetOutfits", genderFolder + "\\Outfits\\");
+                    InvokeStatic(_characterMenuType, "LoadIniFile", dataIniPath);
+
+                    if (GetStaticField<object>(_characterMenuType, "ChangeOutfitMenu") == null)
+                    {
+                        InvokeStatic(_characterMenuType, "AddMenu");
+                    }
+
+                    object playerOutfits = GetStaticField<object>(_characterMenuType, "PlayerOutfits");
+                    if (!(playerOutfits is ICollection outfitCollection) || outfitCollection.Count == 0)
+                    {
+                        InvokeStatic(_characterMenuType, "AddChangeOutfitOptions");
+                    }
+                }
+
                 ResumePocScripts();
 
                 bool setupDone = GetStaticField<bool>(_class1Type, "SetupAllMenus");
@@ -157,14 +181,8 @@ namespace OnlineCharacterWheelSwitch.Shvdn
                     SetStaticField(_class1Type, "SetupAllMenus", true);
                 }
 
-                string gender = GetPreferredGender();
-                string genderFolder = gender == "M" ? "Male" : "Female";
-                string dataIniPath = Path.Combine(_pocFolder, genderFolder, "Data.ini");
-                string weaponsIniPath = Path.Combine(_pocFolder, genderFolder, "Weapons.ini");
-
                 if (_characterMenuType != null)
                 {
-                    InvokeStatic(_characterMenuType, "LoadIniFile", dataIniPath);
                     string lastOutfit = GetStaticField<string>(_characterMenuType, "LastWornOutfitId");
                     Ped playerPed = Game.Player.Character;
                     if (playerPed != null && playerPed.Exists())
@@ -183,8 +201,10 @@ namespace OnlineCharacterWheelSwitch.Shvdn
 
                 if (_manageWeaponsType != null)
                 {
+                    // Never invoke ManageWeapons.LoadFunction() inside apex handoff because it calls Script.Wait().
+                    // Weapons are restored immediately by ShvdnGameBridge.RestorePlayerState; OnTick syncs Weapons.ini thereafter.
                     InvokeStatic(_manageWeaponsType, "LoadIniFile", weaponsIniPath);
-                    InvokeStatic(_manageWeaponsType, "LoadFunction");
+                    SetStaticField(_manageWeaponsType, "OnLoad", false);
                     SetStaticField(_manageWeaponsType, "LoadedWeapons", true);
                 }
 
@@ -203,8 +223,6 @@ namespace OnlineCharacterWheelSwitch.Shvdn
 
                 // Keep true MP ped hash active so Story Mode mission scripts ignore the Online ped.
                 EnsureTrueMpModelHash();
-
-                _onlineActivatedInSession = true;
             }
             catch (Exception ex)
             {
@@ -220,11 +238,10 @@ namespace OnlineCharacterWheelSwitch.Shvdn
 
             try
             {
-                if (_onlineActivatedInSession && _manageWeaponsType != null)
+                if (_manageWeaponsType != null)
                 {
-                    bool loadedWeapons = GetStaticField<bool>(_manageWeaponsType, "LoadedWeapons");
-                    if (loadedWeapons)
-                        InvokeStatic(_manageWeaponsType, "SaveFunction");
+                    // Avoid ManageWeapons.SaveFunction() (calls Script.Wait); SwitchStateMachine already captured State.ini.
+                    SetStaticField(_manageWeaponsType, "OnLoad", false);
                     SetStaticField(_manageWeaponsType, "LoadedWeapons", false);
                 }
 
@@ -245,8 +262,6 @@ namespace OnlineCharacterWheelSwitch.Shvdn
                 {
                     InvokeStatic(_mpRespawnType, "SetRespawnStat", true);
                 }
-
-                _onlineActivatedInSession = false;
             }
             catch (Exception ex)
             {
@@ -276,6 +291,30 @@ namespace OnlineCharacterWheelSwitch.Shvdn
             {
                 _logger.Log(LogLevel.Debug, $"EnsureTrueMpModelHash error: {ex.Message}");
             }
+        }
+
+        public IReadOnlyList<WeaponSnapshot> LoadFallbackOnlineWeapons(string gender)
+        {
+            var snapshots = new List<WeaponSnapshot>();
+            string genderFolder = string.Equals(gender, "M", StringComparison.OrdinalIgnoreCase) ? "Male" : "Female";
+            string weaponsIniPath = Path.Combine(_pocFolder, genderFolder, "Weapons.ini");
+
+            foreach (PocWeaponEntry entry in PocWeaponsParser.ParseFile(weaponsIniPath))
+            {
+                if (!Enum.TryParse(entry.WeaponName, true, out WeaponHash wHash))
+                    continue;
+
+                var compHashes = new List<uint>();
+                foreach (string compName in entry.ComponentNames)
+                {
+                    if (Enum.TryParse(compName, true, out WeaponComponentHash cHash))
+                        compHashes.Add((uint)cHash);
+                }
+
+                snapshots.Add(new WeaponSnapshot((uint)wHash, entry.Ammo, entry.Tint, compHashes));
+            }
+
+            return snapshots;
         }
 
         public ISet<int> GetKnownOnlineBlipHandles()

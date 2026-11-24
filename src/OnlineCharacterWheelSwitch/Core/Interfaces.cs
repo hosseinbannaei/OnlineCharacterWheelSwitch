@@ -41,6 +41,7 @@ namespace OnlineCharacterWheelSwitch.Core
         void ActivateOnlineMode();
         void DeactivateOnlineMode(ModConfig config);
         void EnsureTrueMpModelHash();
+        IReadOnlyList<WeaponSnapshot> LoadFallbackOnlineWeapons(string gender);
     }
 
     public interface IHudBridge

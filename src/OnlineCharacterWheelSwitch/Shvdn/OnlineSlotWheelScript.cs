@@ -165,10 +165,10 @@ namespace OnlineCharacterWheelSwitch.Shvdn
                 bool wheelOpen = Function.Call<bool>(Hash.HUD_SHOWING_CHARACTER_SWITCH_SELECTION)
                     || Game.IsControlPressed(Control.CharacterWheel);
 
-                float wheelX = Game.GetControlValueNormalized(Control.WeaponWheelLeftRight);
-                float wheelY = Game.GetControlValueNormalized(Control.WeaponWheelUpDown);
-                float lookX = Game.GetControlValueNormalized(Control.LookLeftRight);
-                float lookY = Game.GetControlValueNormalized(Control.LookUpDown);
+                float wheelX = GetControlAxisNormalized(Control.WeaponWheelLeftRight);
+                float wheelY = GetControlAxisNormalized(Control.WeaponWheelUpDown);
+                float lookX = GetControlAxisNormalized(Control.LookLeftRight);
+                float lookY = GetControlAxisNormalized(Control.LookUpDown);
 
                 WheelSelectionResult wheelResult = _wheelSelector.Update(new WheelUpdateInput(
                     wheelOpen,
@@ -294,6 +294,14 @@ namespace OnlineCharacterWheelSwitch.Shvdn
                 true,
                 true);
             element.Draw();
+        }
+
+        private static float GetControlAxisNormalized(Control control)
+        {
+            float value = Game.GetControlValueNormalized(control);
+            return Math.Abs(value) >= 0.001f
+                ? value
+                : Game.GetDisabledControlValueNormalized(control);
         }
 
         private static bool IsAnyControlJustPressed(Control control) =>

@@ -228,8 +228,7 @@ namespace OnlineCharacterWheelSwitch.Core
             if (!modelApplied)
                 throw new InvalidOperationException($"Failed to apply player model for {_targetSlot}.");
 
-            bool restoreStoryWeapons = _targetSlot != CharacterSlot.Online;
-            _game.RestorePlayerState(_targetState, restoreStoryWeapons);
+            _game.RestorePlayerState(_targetState, restoreWeapons: true);
 
             CharacterMode newMode = _targetSlot == CharacterSlot.Online ? CharacterMode.Online : CharacterMode.Story;
             ActiveSlot = _targetSlot;
@@ -272,7 +271,15 @@ namespace OnlineCharacterWheelSwitch.Core
         {
             CharacterState existing = _stateStore.GetOrCreate(targetSlot);
             if (existing.HasSavedState && !existing.Position.IsNearZero())
+            {
+                if (targetSlot == CharacterSlot.Online && existing.Weapons.Count == 0)
+                {
+                    var fallbackWeapons = _poc.LoadFallbackOnlineWeapons(_poc.GetPreferredGender());
+                    if (fallbackWeapons != null && fallbackWeapons.Count > 0)
+                        existing.Weapons.AddRange(fallbackWeapons);
+                }
                 return existing;
+            }
 
             if (targetSlot == CharacterSlot.Online)
             {
@@ -286,6 +293,14 @@ namespace OnlineCharacterWheelSwitch.Core
                     existing.Position = config.DefaultOnlineSpawn;
                     existing.Heading = config.DefaultOnlineHeading;
                 }
+
+                if (existing.Weapons.Count == 0)
+                {
+                    var fallbackWeapons = _poc.LoadFallbackOnlineWeapons(_poc.GetPreferredGender());
+                    if (fallbackWeapons != null && fallbackWeapons.Count > 0)
+                        existing.Weapons.AddRange(fallbackWeapons);
+                }
+
                 existing.HasSavedState = true;
             }
             else
