@@ -17,15 +17,15 @@ namespace OnlineCharacterWheelSwitch.Host
         private const string LogicEntryTypeName = "OnlineCharacterWheelSwitch.Logic.WheelLogicEntry";
 
         private readonly string _dataDir;
-        private readonly string _logicDllPath;
-        private readonly string _logicPdbPath;
         private readonly string _logPath;
 
         private object _logicInstance;
         private MethodInfo _onTickMethod;
         private MethodInfo _onUnloadMethod;
 
+        private string _lastLoadedPath;
         private DateTime _lastLoadedWriteUtc = DateTime.MinValue;
+        private string _pendingPath;
         private DateTime _pendingReloadAtUtc = DateTime.MinValue;
         private DateTime _lastPollUtc = DateTime.MinValue;
         private bool _forceReloadRequested;
@@ -39,8 +39,6 @@ namespace OnlineCharacterWheelSwitch.Host
             _dataDir = Path.Combine(scriptsDir, "OnlineCharacterWheelSwitch");
             Directory.CreateDirectory(_dataDir);
 
-            _logicDllPath = Path.Combine(_dataDir, "OnlineCharacterWheelSwitch.Logic.hotdll");
-            _logicPdbPath = Path.Combine(_dataDir, "OnlineCharacterWheelSwitch.Logic.hotpdb");
             _logPath = Path.Combine(_dataDir, "OnlineCharacterWheelSwitch.log");
 
             Interval = 0;
@@ -49,7 +47,7 @@ namespace OnlineCharacterWheelSwitch.Host
             Aborted += OnAborted;
 
             Log("Host initialized. Press F9 anytime to force-reload Logic DLL.");
-            TryLoadLogic(isReload: false);
+            TryLoadLatestLogic(isReload: false);
         }
 
         private void OnKeyUp(object sender, KeyEventArgs e)
@@ -69,7 +67,7 @@ namespace OnlineCharacterWheelSwitch.Host
                 if (_forceReloadRequested)
                 {
                     _forceReloadRequested = false;
-                    TryLoadLogic(isReload: true);
+                    TryLoadLatestLogic(isReload: true);
                 }
                 else if ((now - _lastPollUtc).TotalMilliseconds >= 500)
                 {
@@ -80,7 +78,8 @@ namespace OnlineCharacterWheelSwitch.Host
                 if (_pendingReloadAtUtc != DateTime.MinValue && now >= _pendingReloadAtUtc)
                 {
                     _pendingReloadAtUtc = DateTime.MinValue;
-                    TryLoadLogic(isReload: true);
+                    TryLoadLatestLogic(isReload: true, explicitPath: _pendingPath);
+                    _pendingPath = null;
                 }
 
                 if (_logicInstance != null && _onTickMethod != null)
@@ -104,34 +103,59 @@ namespace OnlineCharacterWheelSwitch.Host
             Log("Host aborted.");
         }
 
+        private string FindLatestLogicDll()
+        {
+            if (!Directory.Exists(_dataDir))
+                return null;
+
+            string[] files = Directory.GetFiles(_dataDir, "OnlineCharacterWheelSwitch.Logic*.hotdll");
+            if (files.Length == 0)
+                return null;
+
+            string best = null;
+            DateTime bestTime = DateTime.MinValue;
+            foreach (string f in files)
+            {
+                DateTime wt = File.GetLastWriteTimeUtc(f);
+                if (best == null || wt > bestTime)
+                {
+                    best = f;
+                    bestTime = wt;
+                }
+            }
+            return best;
+        }
+
         private void CheckForUpdatedLogicDll(DateTime nowUtc)
         {
-            if (!File.Exists(_logicDllPath))
+            string latest = FindLatestLogicDll();
+            if (latest == null)
                 return;
 
-            DateTime writeUtc = File.GetLastWriteTimeUtc(_logicDllPath);
-            if (writeUtc > _lastLoadedWriteUtc)
+            DateTime writeUtc = File.GetLastWriteTimeUtc(latest);
+            bool isNewer = !string.Equals(latest, _lastLoadedPath, StringComparison.OrdinalIgnoreCase) || writeUtc > _lastLoadedWriteUtc;
+            if (isNewer && _pendingReloadAtUtc == DateTime.MinValue)
             {
-                // Debounce 350ms so dotnet build finishes writing both .dll and .pdb.
-                if (_pendingReloadAtUtc == DateTime.MinValue)
-                {
-                    _pendingReloadAtUtc = nowUtc.AddMilliseconds(350);
-                }
+                _pendingPath = latest;
+                _pendingReloadAtUtc = nowUtc.AddMilliseconds(350);
             }
         }
 
-        private void TryLoadLogic(bool isReload)
+        private void TryLoadLatestLogic(bool isReload, string explicitPath = null)
         {
-            if (!File.Exists(_logicDllPath))
+            string dllPath = explicitPath ?? FindLatestLogicDll();
+            if (string.IsNullOrEmpty(dllPath) || !File.Exists(dllPath))
             {
-                Log($"Logic DLL not found at {_logicDllPath}");
+                Log($"Logic DLL not found in {_dataDir}");
                 return;
             }
 
+            string pdbPath = Path.ChangeExtension(dllPath, ".hotpdb");
+
             try
             {
-                byte[] dllBytes = File.ReadAllBytes(_logicDllPath);
-                byte[] pdbBytes = File.Exists(_logicPdbPath) ? File.ReadAllBytes(_logicPdbPath) : null;
+                byte[] dllBytes = File.ReadAllBytes(dllPath);
+                byte[] pdbBytes = File.Exists(pdbPath) ? File.ReadAllBytes(pdbPath) : null;
 
                 UnloadCurrentLogic();
 
@@ -145,10 +169,11 @@ namespace OnlineCharacterWheelSwitch.Host
                 _onTickMethod = entryType.GetMethod("OnTick", BindingFlags.Public | BindingFlags.Instance);
                 _onUnloadMethod = entryType.GetMethod("OnUnload", BindingFlags.Public | BindingFlags.Instance);
                 _logicInstance = instance;
-                _lastLoadedWriteUtc = File.GetLastWriteTimeUtc(_logicDllPath);
+                _lastLoadedPath = dllPath;
+                _lastLoadedWriteUtc = File.GetLastWriteTimeUtc(dllPath);
 
                 string msg = isReload ? "Hot-reloaded mod logic!" : "Loaded mod logic!";
-                Log(msg);
+                Log($"{msg} ({Path.GetFileName(dllPath)})");
                 Notification.PostTicker($"~b~[Mod]~s~ {msg}", false, true);
             }
             catch (Exception ex)
