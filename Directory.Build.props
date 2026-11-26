@@ -1,9 +1,9 @@
 <Project>
   <PropertyGroup>
     <GameDir Condition="'$(GameDir)' == '' and '$(GTAV_ENHANCED_DIR)' != ''">$(GTAV_ENHANCED_DIR)</GameDir>
-    <GameDir Condition="'$(GameDir)' == ''">E:\SteamLibrary\steamapps\common\Grand Theft Auto V Enhanced</GameDir>
-    <SHVDN3Dll Condition="'$(SHVDN3Dll)' == ''">$(GameDir)\ScriptHookVDotNet3.dll</SHVDN3Dll>
-    <LemonUIDll Condition="'$(LemonUIDll)' == ''">$(GameDir)\scripts\LemonUI.SHVDN3.dll</LemonUIDll>
+    <GameDir Condition="'$(GameDir)' == ''">G:\SteamLibrary\steamapps\common\Grand Theft Auto V Enhanced</GameDir>
+    <SHVDN3Dll Condition="'$(SHVDN3Dll)' == '' and Exists('$(GameDir)\ScriptHookVDotNet3.dll')">$(GameDir)\ScriptHookVDotNet3.dll</SHVDN3Dll>
+    <SHVDN3Dll Condition="'$(SHVDN3Dll)' == ''">D:\Games\GTAVModdingWorkspace\extracted\ScriptHookVDotNet-Enhanced\ScriptHookVDotNet3.dll</SHVDN3Dll>
     <Deterministic>true</Deterministic>
     <LangVersion>10.0</LangVersion>
   </PropertyGroup>

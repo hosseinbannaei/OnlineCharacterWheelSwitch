@@ -7,105 +7,82 @@ namespace OnlineCharacterWheelSwitch.Tests
     public class WheelSelectorTests
     {
         [TestMethod]
-        public void ResolveQuadrant_MapsFourDirectionsCorrectly()
+        public void MovingMouseDownAndReleasingWheel_SelectsFourthSlot()
         {
-            Assert.AreEqual(CharacterSlot.Michael, WheelSelector.ResolveQuadrant(0f, -0.5f, 0.25f));
-            Assert.AreEqual(CharacterSlot.Franklin, WheelSelector.ResolveQuadrant(0.6f, 0.1f, 0.25f));
-            Assert.AreEqual(CharacterSlot.Trevor, WheelSelector.ResolveQuadrant(-0.6f, -0.1f, 0.25f));
-            Assert.AreEqual(CharacterSlot.Online, WheelSelector.ResolveQuadrant(0f, 0.5f, 0.25f));
-            Assert.IsNull(WheelSelector.ResolveQuadrant(0.1f, 0.1f, 0.25f));
+            var selector = new WheelSelector(0.25f);
+
+            var whileOpen = selector.Update(new WheelUpdateInput(
+                isWheelOpen: true,
+                wheelAxisX: 0f,
+                wheelAxisY: 0f,
+                fallbackLookX: 0f,
+                fallbackLookY: 0.6f,
+                directFourthSlotPressed: false));
+
+            Assert.IsFalse(whileOpen.SelectedFourthSlot);
+            Assert.AreEqual(WheelSlot.FourthSlot, selector.HoveredSlot);
+
+            var onRelease = selector.Update(new WheelUpdateInput(
+                isWheelOpen: false,
+                wheelAxisX: 0f,
+                wheelAxisY: 0f,
+                fallbackLookX: 0f,
+                fallbackLookY: 0f,
+                directFourthSlotPressed: false));
+
+            Assert.IsTrue(onRelease.SelectedFourthSlot);
+            Assert.AreEqual("wheel_release", onRelease.Reason);
         }
 
         [TestMethod]
-        public void Update_StoryMode_BottomSlotReleaseTriggersOnlineSwitch()
+        public void PausingStationaryWhileHoldingWheel_KeepsFourthSlotSelectedUntilRelease()
         {
-            var selector = new WheelSelector(0.25f, 0.9f);
+            var selector = new WheelSelector(0.25f);
 
-            // Open wheel and push downward toward 4th slot
-            var openResult = selector.Update(new WheelUpdateInput(
-                true, 0.0f, 0.4f, 0f, 0f,
-                false, false, false, false,
-                CharacterMode.Story, CharacterSlot.Michael));
+            selector.Update(new WheelUpdateInput(true, 0f, 0f, 0f, 0.5f, false));
+            for (int i = 0; i < 60; i++)
+            {
+                var hold = selector.Update(new WheelUpdateInput(true, 0f, 0f, 0f, 0f, false));
+                Assert.IsFalse(hold.SelectedFourthSlot);
+                Assert.AreEqual(WheelSlot.FourthSlot, selector.HoveredSlot);
+            }
 
-            Assert.IsFalse(openResult.ShouldTriggerSwitch);
-            Assert.AreEqual(CharacterSlot.Online, selector.HoveredSlot);
-
-            // Release wheel
-            var releaseResult = selector.Update(new WheelUpdateInput(
-                false, 0f, 0f, 0f, 0f,
-                false, false, false, false,
-                CharacterMode.Story, CharacterSlot.Michael));
-
-            Assert.IsTrue(releaseResult.ShouldTriggerSwitch);
-            Assert.AreEqual(CharacterSlot.Online, releaseResult.TargetSlot);
-            Assert.IsTrue(releaseResult.ConsumeInputOnly);
+            var onRelease = selector.Update(new WheelUpdateInput(false, 0f, 0f, 0f, 0f, false));
+            Assert.IsTrue(onRelease.SelectedFourthSlot);
         }
 
         [TestMethod]
-        public void Update_StoryMode_StorySlotReleaseDefersToVanilla()
+        public void SelectingStorySlot_DoesNotTriggerFourthSlot()
         {
-            var selector = new WheelSelector(0.25f, 0.9f);
+            var selector = new WheelSelector(0.25f);
 
-            selector.Update(new WheelUpdateInput(
-                true, 0.6f, 0f, 0f, 0f,
-                false, false, false, false,
-                CharacterMode.Story, CharacterSlot.Michael));
+            selector.Update(new WheelUpdateInput(true, 0f, -0.8f, 0f, 0f, false));
+            Assert.AreEqual(WheelSlot.Michael, selector.HoveredSlot);
 
-            Assert.AreEqual(CharacterSlot.Franklin, selector.HoveredSlot);
-
-            var releaseResult = selector.Update(new WheelUpdateInput(
-                false, 0f, 0f, 0f, 0f,
-                false, false, false, false,
-                CharacterMode.Story, CharacterSlot.Michael));
-
-            Assert.IsFalse(releaseResult.ShouldTriggerSwitch);
+            var onRelease = selector.Update(new WheelUpdateInput(false, 0f, 0f, 0f, 0f, false));
+            Assert.IsFalse(onRelease.SelectedFourthSlot);
         }
 
         [TestMethod]
-        public void Update_OnlineMode_StorySlotReleaseTriggersSwitchToStory()
+        public void DirectFourthSlotControl_TriggersImmediately()
         {
-            var selector = new WheelSelector(0.25f, 0.9f);
+            var selector = new WheelSelector(0.25f);
 
-            selector.Update(new WheelUpdateInput(
-                true, -0.5f, 0f, 0f, 0f,
-                false, false, false, false,
-                CharacterMode.Online, CharacterSlot.Online));
-
-            Assert.AreEqual(CharacterSlot.Trevor, selector.HoveredSlot);
-
-            var releaseResult = selector.Update(new WheelUpdateInput(
-                false, 0f, 0f, 0f, 0f,
-                false, false, false, false,
-                CharacterMode.Online, CharacterSlot.Online));
-
-            Assert.IsTrue(releaseResult.ShouldTriggerSwitch);
-            Assert.AreEqual(CharacterSlot.Trevor, releaseResult.TargetSlot);
+            var result = selector.Update(new WheelUpdateInput(false, 0f, 0f, 0f, 0f, true));
+            Assert.IsTrue(result.SelectedFourthSlot);
+            Assert.AreEqual("direct_fourth_slot", result.Reason);
         }
 
         [TestMethod]
-        public void Update_OnlineMode_OnlineDirectPressConsumesWithoutSwitching()
+        public void OpeningAndClosingWheelWithoutMovingPointer_DoesNotTrigger()
         {
-            var selector = new WheelSelector();
-            var result = selector.Update(new WheelUpdateInput(
-                false, 0f, 0f, 0f, 0f,
-                false, false, false, true,
-                CharacterMode.Online, CharacterSlot.Online));
+            var selector = new WheelSelector(0.25f);
 
-            Assert.IsFalse(result.ShouldTriggerSwitch);
-            Assert.IsTrue(result.ConsumeInputOnly);
-        }
+            selector.Update(new WheelUpdateInput(true, 0f, 0f, 0f, 0f, false));
+            var onRelease = selector.Update(new WheelUpdateInput(false, 0f, 0f, 0f, 0f, false));
 
-        [TestMethod]
-        public void Update_OnlineMode_DirectMichaelKeyTriggersSwitch()
-        {
-            var selector = new WheelSelector();
-            var result = selector.Update(new WheelUpdateInput(
-                false, 0f, 0f, 0f, 0f,
-                true, false, false, false,
-                CharacterMode.Online, CharacterSlot.Online));
-
-            Assert.IsTrue(result.ShouldTriggerSwitch);
-            Assert.AreEqual(CharacterSlot.Michael, result.TargetSlot);
+            Assert.IsFalse(onRelease.SelectedFourthSlot);
+            Assert.IsNull(selector.HoveredSlot);
         }
     }
 }

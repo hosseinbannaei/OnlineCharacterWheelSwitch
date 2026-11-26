@@ -9,12 +9,7 @@ namespace OnlineCharacterWheelSwitch.Core
         public float WheelAxisY { get; }
         public float FallbackLookX { get; }
         public float FallbackLookY { get; }
-        public bool DirectMichaelPressed { get; }
-        public bool DirectFranklinPressed { get; }
-        public bool DirectTrevorPressed { get; }
-        public bool DirectOnlinePressed { get; }
-        public CharacterMode CurrentMode { get; }
-        public CharacterSlot ActiveSlot { get; }
+        public bool DirectFourthSlotPressed { get; }
 
         public WheelUpdateInput(
             bool isWheelOpen,
@@ -22,64 +17,51 @@ namespace OnlineCharacterWheelSwitch.Core
             float wheelAxisY,
             float fallbackLookX,
             float fallbackLookY,
-            bool directMichaelPressed,
-            bool directFranklinPressed,
-            bool directTrevorPressed,
-            bool directOnlinePressed,
-            CharacterMode currentMode,
-            CharacterSlot activeSlot)
+            bool directFourthSlotPressed)
         {
             IsWheelOpen = isWheelOpen;
             WheelAxisX = wheelAxisX;
             WheelAxisY = wheelAxisY;
             FallbackLookX = fallbackLookX;
             FallbackLookY = fallbackLookY;
-            DirectMichaelPressed = directMichaelPressed;
-            DirectFranklinPressed = directFranklinPressed;
-            DirectTrevorPressed = directTrevorPressed;
-            DirectOnlinePressed = directOnlinePressed;
-            CurrentMode = currentMode;
-            ActiveSlot = activeSlot;
+            DirectFourthSlotPressed = directFourthSlotPressed;
         }
     }
 
     public readonly struct WheelSelectionResult
     {
-        public bool ShouldTriggerSwitch { get; }
-        public CharacterSlot TargetSlot { get; }
-        public bool ConsumeInputOnly { get; }
+        public bool SelectedFourthSlot { get; }
+        public WheelSlot? HoveredSlot { get; }
         public string Reason { get; }
 
-        public WheelSelectionResult(bool shouldTriggerSwitch, CharacterSlot targetSlot, bool consumeInputOnly, string reason)
+        public WheelSelectionResult(bool selectedFourthSlot, WheelSlot? hoveredSlot, string reason)
         {
-            ShouldTriggerSwitch = shouldTriggerSwitch;
-            TargetSlot = targetSlot;
-            ConsumeInputOnly = consumeInputOnly;
+            SelectedFourthSlot = selectedFourthSlot;
+            HoveredSlot = hoveredSlot;
             Reason = reason;
         }
 
-        public static WheelSelectionResult None => new WheelSelectionResult(false, CharacterSlot.Michael, false, null);
+        public static WheelSelectionResult None(WheelSlot? hovered = null) =>
+            new WheelSelectionResult(false, hovered, null);
     }
 
     /// <summary>
-    /// Tracks GTA character wheel pointer/stick quadrants and resolves whether
-    /// a slot selection should be handled by our Online bridge or vanilla Story Mode.
+    /// Tracks character wheel pointer/stick movement while the wheel is open and detects
+    /// when the 4th (bottom) slot is selected on wheel release or direct input.
     /// </summary>
     public sealed class WheelSelector
     {
         private readonly float _axisThreshold;
-        private readonly float _pointerDecay;
         private bool _wasWheelOpen;
 
         public bool IsWheelOpen { get; private set; }
         public float PointerX { get; private set; }
         public float PointerY { get; private set; }
-        public CharacterSlot? HoveredSlot { get; private set; }
+        public WheelSlot? HoveredSlot { get; private set; }
 
-        public WheelSelector(float axisThreshold = 0.25f, float pointerDecay = 0.88f)
+        public WheelSelector(float axisThreshold = 0.25f)
         {
             _axisThreshold = axisThreshold;
-            _pointerDecay = pointerDecay;
         }
 
         public void Reset()
@@ -93,20 +75,9 @@ namespace OnlineCharacterWheelSwitch.Core
 
         public WheelSelectionResult Update(in WheelUpdateInput input)
         {
-            // Direct quick-select keys (e.g. F5/F6/F7/F8 vanilla binds or SelectCharacterMultiplayer).
-            if (input.DirectOnlinePressed)
+            if (input.DirectFourthSlotPressed)
             {
-                return ResolveSlotSelection(CharacterSlot.Online, input.CurrentMode, input.ActiveSlot, "direct_online_control");
-            }
-
-            if (input.CurrentMode == CharacterMode.Online)
-            {
-                if (input.DirectMichaelPressed)
-                    return ResolveSlotSelection(CharacterSlot.Michael, input.CurrentMode, input.ActiveSlot, "direct_michael_from_online");
-                if (input.DirectFranklinPressed)
-                    return ResolveSlotSelection(CharacterSlot.Franklin, input.CurrentMode, input.ActiveSlot, "direct_franklin_from_online");
-                if (input.DirectTrevorPressed)
-                    return ResolveSlotSelection(CharacterSlot.Trevor, input.CurrentMode, input.ActiveSlot, "direct_trevor_from_online");
+                return new WheelSelectionResult(true, WheelSlot.FourthSlot, "direct_fourth_slot");
             }
 
             IsWheelOpen = input.IsWheelOpen;
@@ -120,24 +91,26 @@ namespace OnlineCharacterWheelSwitch.Core
                     HoveredSlot = null;
                 }
 
-                float dx = Math.Abs(input.WheelAxisX) > 0.001f || Math.Abs(input.WheelAxisY) > 0.001f
-                    ? input.WheelAxisX
-                    : input.FallbackLookX;
-                float dy = Math.Abs(input.WheelAxisX) > 0.001f || Math.Abs(input.WheelAxisY) > 0.001f
-                    ? input.WheelAxisY
-                    : input.FallbackLookY;
+                bool hasWheelAxis = Math.Abs(input.WheelAxisX) > 0.001f || Math.Abs(input.WheelAxisY) > 0.001f;
+                float dx = hasWheelAxis ? input.WheelAxisX : input.FallbackLookX;
+                float dy = hasWheelAxis ? input.WheelAxisY : input.FallbackLookY;
 
-                PointerX = Clamp(PointerX * _pointerDecay + dx, -1.5f, 1.5f);
-                PointerY = Clamp(PointerY * _pointerDecay + dy, -1.5f, 1.5f);
-                HoveredSlot = ResolveQuadrant(PointerX, PointerY, _axisThreshold);
+                // Keep the pointer sticky while stationary so pausing on a slot before releasing Alt still works.
+                if (Math.Abs(dx) > 0.001f || Math.Abs(dy) > 0.001f)
+                {
+                    PointerX = Clamp(PointerX + dx, -1.5f, 1.5f);
+                    PointerY = Clamp(PointerY + dy, -1.5f, 1.5f);
+                    HoveredSlot = ResolveQuadrant(PointerX, PointerY, _axisThreshold);
+                }
+
                 _wasWheelOpen = true;
-                return WheelSelectionResult.None;
+                return WheelSelectionResult.None(HoveredSlot);
             }
 
-            WheelSelectionResult releaseResult = WheelSelectionResult.None;
-            if (_wasWheelOpen && HoveredSlot.HasValue)
+            WheelSelectionResult releaseResult = WheelSelectionResult.None();
+            if (_wasWheelOpen && HoveredSlot == WheelSlot.FourthSlot)
             {
-                releaseResult = ResolveSlotSelection(HoveredSlot.Value, input.CurrentMode, input.ActiveSlot, "wheel_release");
+                releaseResult = new WheelSelectionResult(true, WheelSlot.FourthSlot, "wheel_release");
             }
 
             _wasWheelOpen = false;
@@ -147,7 +120,7 @@ namespace OnlineCharacterWheelSwitch.Core
             return releaseResult;
         }
 
-        public static CharacterSlot? ResolveQuadrant(float x, float y, float threshold)
+        public static WheelSlot? ResolveQuadrant(float x, float y, float threshold)
         {
             float absX = Math.Abs(x);
             float absY = Math.Abs(y);
@@ -155,40 +128,18 @@ namespace OnlineCharacterWheelSwitch.Core
             if (absX < threshold && absY < threshold)
                 return null;
 
-            // Top = Michael, Right = Franklin, Left = Trevor, Bottom = Online (4th slot)
+            // Top = Michael, Bottom = 4th Slot, Right = Franklin, Left = Trevor
             if (absY >= absX)
-                return y > 0f ? CharacterSlot.Online : CharacterSlot.Michael;
+                return y > 0f ? WheelSlot.FourthSlot : WheelSlot.Michael;
 
-            return x > 0f ? CharacterSlot.Franklin : CharacterSlot.Trevor;
+            return x > 0f ? WheelSlot.Franklin : WheelSlot.Trevor;
         }
 
-        private static WheelSelectionResult ResolveSlotSelection(
-            CharacterSlot target,
-            CharacterMode currentMode,
-            CharacterSlot activeSlot,
-            string reason)
+        private static float Clamp(float value, float min, float max)
         {
-            if (currentMode == CharacterMode.Story)
-            {
-                if (target == CharacterSlot.Online)
-                    return new WheelSelectionResult(true, CharacterSlot.Online, true, reason);
-
-                // Let vanilla GTA V handle M <-> F <-> T transitions natively.
-                return WheelSelectionResult.None;
-            }
-
-            // Currently in Online Mode (MP ped active)
-            if (target == CharacterSlot.Online || target == activeSlot)
-            {
-                // Already Online: consume input so GTA Online sign-in prompt never triggers.
-                return new WheelSelectionResult(false, CharacterSlot.Online, true, reason + "_already_online");
-            }
-
-            // Switching from Online back to Michael / Franklin / Trevor.
-            return new WheelSelectionResult(true, target, true, reason);
+            if (value < min) return min;
+            if (value > max) return max;
+            return value;
         }
-
-        private static float Clamp(float value, float min, float max) =>
-            value < min ? min : (value > max ? max : value);
     }
 }
