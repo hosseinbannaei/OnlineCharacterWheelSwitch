@@ -53,16 +53,9 @@ namespace OnlineCharacterWheelSwitch.Logic
                 _loggedWheelPress = false;
             }
 
-            // Only suppress SelectCharacterMultiplayer while the wheel is on the 4th slot (or when wheel is open)
-            // so we never interfere with normal wheel opening.
-            if (_wheelSelector.HoveredSlot == WheelSlot.FourthSlot)
-            {
-                Game.DisableControlThisFrame(Control.SelectCharacterMultiplayer);
-            }
-
-            bool directFourthSlotPressed =
-                Game.IsControlJustPressed(Control.SelectCharacterMultiplayer) ||
-                Function.Call<bool>(Hash.IS_DISABLED_CONTROL_JUST_PRESSED, 0, (int)Control.SelectCharacterMultiplayer);
+            // Do NOT disable SelectCharacterMultiplayer while the wheel is open (doing so closes the wheel!).
+            // Only suppress it on the release frame when the 4th slot was actually selected.
+            bool directFourthSlotPressed = !wheelOpen && Game.IsControlJustPressed(Control.SelectCharacterMultiplayer);
 
             float wheelX = GetControlAxisNormalized(Control.WeaponWheelLeftRight);
             float wheelY = GetControlAxisNormalized(Control.WeaponWheelUpDown);
