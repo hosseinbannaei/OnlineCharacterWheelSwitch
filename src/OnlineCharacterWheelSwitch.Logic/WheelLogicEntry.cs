@@ -14,6 +14,7 @@ namespace OnlineCharacterWheelSwitch.Logic
     {
         private readonly WheelSelector _wheelSelector = new WheelSelector(axisThreshold: 0.25f);
         private readonly string _logPath;
+        private bool _loggedWheelPress;
 
         public WheelLogicEntry(string dataDir)
         {
@@ -32,18 +33,36 @@ namespace OnlineCharacterWheelSwitch.Logic
             if (Game.IsMissionActive || Game.IsCutsceneActive)
             {
                 _wheelSelector.Reset();
+                _loggedWheelPress = false;
                 return;
             }
 
-            // Suppress vanilla 4th-slot GTA Online trigger in free-roam.
-            Game.DisableControlThisFrame(Control.SelectCharacterMultiplayer);
+            bool wheelOpen = Game.IsControlPressed(Control.CharacterWheel)
+                || Function.Call<bool>(Hash.IS_DISABLED_CONTROL_PRESSED, 0, (int)Control.CharacterWheel);
+
+            if (wheelOpen && !_loggedWheelPress)
+            {
+                _loggedWheelPress = true;
+                bool hudWheel = Function.Call<bool>(Hash.HUD_SHOWING_CHARACTER_SWITCH_SELECTION);
+                bool ctrlEnabled = Game.IsControlEnabled(Control.CharacterWheel);
+                bool mpEnabled = Game.IsControlEnabled(Control.SelectCharacterMultiplayer);
+                Log($"Alt/Wheel pressed | hudWheel={hudWheel}, ctrlEnabled={ctrlEnabled}, mpEnabled={mpEnabled}, ped={playerPed.Model.Hash}");
+            }
+            else if (!wheelOpen)
+            {
+                _loggedWheelPress = false;
+            }
+
+            // Only suppress SelectCharacterMultiplayer while the wheel is on the 4th slot (or when wheel is open)
+            // so we never interfere with normal wheel opening.
+            if (_wheelSelector.HoveredSlot == WheelSlot.FourthSlot)
+            {
+                Game.DisableControlThisFrame(Control.SelectCharacterMultiplayer);
+            }
 
             bool directFourthSlotPressed =
                 Game.IsControlJustPressed(Control.SelectCharacterMultiplayer) ||
                 Function.Call<bool>(Hash.IS_DISABLED_CONTROL_JUST_PRESSED, 0, (int)Control.SelectCharacterMultiplayer);
-
-            bool wheelOpen = Game.IsControlPressed(Control.CharacterWheel)
-                || Function.Call<bool>(Hash.IS_DISABLED_CONTROL_PRESSED, 0, (int)Control.CharacterWheel);
 
             float wheelX = GetControlAxisNormalized(Control.WeaponWheelLeftRight);
             float wheelY = GetControlAxisNormalized(Control.WeaponWheelUpDown);
@@ -60,6 +79,7 @@ namespace OnlineCharacterWheelSwitch.Logic
 
             if (result.SelectedFourthSlot)
             {
+                Game.DisableControlThisFrame(Control.SelectCharacterMultiplayer);
                 Notification.PostTicker("we got the 4th slot", true, true);
                 Log($"Triggered 4th slot notification ({result.Reason}).");
             }
