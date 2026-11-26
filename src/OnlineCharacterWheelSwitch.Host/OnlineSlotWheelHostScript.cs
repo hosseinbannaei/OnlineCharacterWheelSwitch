@@ -39,8 +39,8 @@ namespace OnlineCharacterWheelSwitch.Host
             _dataDir = Path.Combine(scriptsDir, "OnlineCharacterWheelSwitch");
             Directory.CreateDirectory(_dataDir);
 
-            _logicDllPath = Path.Combine(_dataDir, "OnlineCharacterWheelSwitch.Logic.dll");
-            _logicPdbPath = Path.Combine(_dataDir, "OnlineCharacterWheelSwitch.Logic.pdb");
+            _logicDllPath = Path.Combine(_dataDir, "OnlineCharacterWheelSwitch.Logic.hotdll");
+            _logicPdbPath = Path.Combine(_dataDir, "OnlineCharacterWheelSwitch.Logic.hotpdb");
             _logPath = Path.Combine(_dataDir, "OnlineCharacterWheelSwitch.log");
 
             Interval = 0;

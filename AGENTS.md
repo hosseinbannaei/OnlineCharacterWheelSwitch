@@ -13,7 +13,7 @@ This project is split so that **all mod logic can be edited, compiled, and reloa
 
 - **`src/OnlineCharacterWheelSwitch.Host/`** (`OnlineCharacterWheelSwitch.dll`)
   - Tiny, static SHVDN3 `Script` (`OnlineSlotWheelHostScript`) deployed once into `<GameDir>\scripts\`.
-  - Loads `scripts\OnlineCharacterWheelSwitch\OnlineCharacterWheelSwitch.Logic.dll` (+ `.pdb`) from raw bytes via `Assembly.Load(byte[], byte[])` so **Windows never locks the Logic DLL on disk**.
+  - Loads `scripts\OnlineCharacterWheelSwitch\OnlineCharacterWheelSwitch.Logic.hotdll` (+ `.hotpdb`) from raw bytes via `Assembly.Load(byte[], byte[])` so **SHVDN3 never auto-loads it and Windows never locks it on disk**.
   - Polls the Logic DLL timestamp every 500ms (with a 350ms debounce) and automatically calls `OnUnload()`, loads the new bytes, instantiates `OnlineCharacterWheelSwitch.Logic.WheelLogicEntry`, and posts `[Mod] Hot-reloaded mod logic!`.
   - Pressing **`F9`** in-game forces an immediate reload.
   - **Only edit the Host** if you need new SHVDN `Script` events (it requires a game restart to replace the locked Host DLL).
