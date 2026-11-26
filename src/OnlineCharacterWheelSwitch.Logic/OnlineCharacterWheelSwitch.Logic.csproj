@@ -11,9 +11,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="ScriptHookVDotNet3">
       <HintPath>$(SHVDN3Dll)</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="LemonUI.SHVDN3">
+      <HintPath>$(LemonUIDll)</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>

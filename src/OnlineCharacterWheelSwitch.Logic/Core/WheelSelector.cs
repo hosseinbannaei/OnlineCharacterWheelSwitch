@@ -9,7 +9,11 @@ namespace OnlineCharacterWheelSwitch.Logic
         public float WheelAxisY { get; }
         public float FallbackLookX { get; }
         public float FallbackLookY { get; }
+        public bool DirectMichaelPressed { get; }
+        public bool DirectFranklinPressed { get; }
+        public bool DirectTrevorPressed { get; }
         public bool DirectFourthSlotPressed { get; }
+        public CharacterMode CurrentMode { get; }
 
         public WheelUpdateInput(
             bool isWheelOpen,
@@ -17,7 +21,11 @@ namespace OnlineCharacterWheelSwitch.Logic
             float wheelAxisY,
             float fallbackLookX,
             float fallbackLookY,
-            bool directFourthSlotPressed)
+            bool directFourthSlotPressed,
+            CharacterMode currentMode = CharacterMode.Story,
+            bool directMichaelPressed = false,
+            bool directFranklinPressed = false,
+            bool directTrevorPressed = false)
         {
             IsWheelOpen = isWheelOpen;
             WheelAxisX = wheelAxisX;
@@ -25,29 +33,37 @@ namespace OnlineCharacterWheelSwitch.Logic
             FallbackLookX = fallbackLookX;
             FallbackLookY = fallbackLookY;
             DirectFourthSlotPressed = directFourthSlotPressed;
+            CurrentMode = currentMode;
+            DirectMichaelPressed = directMichaelPressed;
+            DirectFranklinPressed = directFranklinPressed;
+            DirectTrevorPressed = directTrevorPressed;
         }
     }
 
     public readonly struct WheelSelectionResult
     {
-        public bool SelectedFourthSlot { get; }
+        public bool ShouldSwitch { get; }
+        public WheelSlot TargetSlot { get; }
         public WheelSlot? HoveredSlot { get; }
         public string Reason { get; }
 
-        public WheelSelectionResult(bool selectedFourthSlot, WheelSlot? hoveredSlot, string reason)
+        public bool SelectedFourthSlot => ShouldSwitch && TargetSlot == WheelSlot.FourthSlot;
+
+        public WheelSelectionResult(bool shouldSwitch, WheelSlot targetSlot, WheelSlot? hoveredSlot, string reason)
         {
-            SelectedFourthSlot = selectedFourthSlot;
+            ShouldSwitch = shouldSwitch;
+            TargetSlot = targetSlot;
             HoveredSlot = hoveredSlot;
             Reason = reason;
         }
 
         public static WheelSelectionResult None(WheelSlot? hovered = null) =>
-            new WheelSelectionResult(false, hovered, null);
+            new WheelSelectionResult(false, WheelSlot.Michael, hovered, null);
     }
 
     /// <summary>
-    /// Tracks character wheel pointer/stick movement while the wheel is open and detects
-    /// when the 4th (bottom) slot is selected on wheel release or direct input.
+    /// Tracks character wheel pointer/stick movement while the wheel is open and resolves
+    /// Story -> 4th Slot and Sandbox -> Story character switches.
     /// </summary>
     public sealed class WheelSelector
     {
@@ -75,9 +91,19 @@ namespace OnlineCharacterWheelSwitch.Logic
 
         public WheelSelectionResult Update(in WheelUpdateInput input)
         {
-            if (input.DirectFourthSlotPressed)
+            if (input.DirectFourthSlotPressed && input.CurrentMode == CharacterMode.Story)
             {
-                return new WheelSelectionResult(true, WheelSlot.FourthSlot, "direct_fourth_slot");
+                return new WheelSelectionResult(true, WheelSlot.FourthSlot, WheelSlot.FourthSlot, "direct_fourth_slot");
+            }
+
+            if (input.CurrentMode == CharacterMode.Sandbox)
+            {
+                if (input.DirectMichaelPressed)
+                    return new WheelSelectionResult(true, WheelSlot.Michael, WheelSlot.Michael, "direct_michael_from_sandbox");
+                if (input.DirectFranklinPressed)
+                    return new WheelSelectionResult(true, WheelSlot.Franklin, WheelSlot.Franklin, "direct_franklin_from_sandbox");
+                if (input.DirectTrevorPressed)
+                    return new WheelSelectionResult(true, WheelSlot.Trevor, WheelSlot.Trevor, "direct_trevor_from_sandbox");
             }
 
             IsWheelOpen = input.IsWheelOpen;
@@ -95,7 +121,7 @@ namespace OnlineCharacterWheelSwitch.Logic
                 float dx = hasWheelAxis ? input.WheelAxisX : input.FallbackLookX;
                 float dy = hasWheelAxis ? input.WheelAxisY : input.FallbackLookY;
 
-                // Keep the pointer sticky while stationary so pausing on a slot before releasing Alt still works.
+                // Keep the pointer sticky while stationary so pausing on a slot before releasing Alt works.
                 if (Math.Abs(dx) > 0.001f || Math.Abs(dy) > 0.001f)
                 {
                     PointerX = Clamp(PointerX + dx, -1.5f, 1.5f);
@@ -108,9 +134,17 @@ namespace OnlineCharacterWheelSwitch.Logic
             }
 
             WheelSelectionResult releaseResult = WheelSelectionResult.None();
-            if (_wasWheelOpen && HoveredSlot == WheelSlot.FourthSlot)
+            if (_wasWheelOpen && HoveredSlot.HasValue)
             {
-                releaseResult = new WheelSelectionResult(true, WheelSlot.FourthSlot, "wheel_release");
+                WheelSlot slot = HoveredSlot.Value;
+                if (input.CurrentMode == CharacterMode.Story && slot == WheelSlot.FourthSlot)
+                {
+                    releaseResult = new WheelSelectionResult(true, WheelSlot.FourthSlot, slot, "wheel_release");
+                }
+                else if (input.CurrentMode == CharacterMode.Sandbox && slot != WheelSlot.FourthSlot)
+                {
+                    releaseResult = new WheelSelectionResult(true, slot, slot, "wheel_release_to_story");
+                }
             }
 
             _wasWheelOpen = false;

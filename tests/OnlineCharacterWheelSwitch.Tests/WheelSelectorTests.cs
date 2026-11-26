@@ -84,5 +84,17 @@ namespace OnlineCharacterWheelSwitch.Tests
             Assert.IsFalse(onRelease.SelectedFourthSlot);
             Assert.IsNull(selector.HoveredSlot);
         }
+
+        [TestMethod]
+        public void InSandboxMode_SelectingTopSlot_SwitchesBackToMichael()
+        {
+            var selector = new WheelSelector(0.25f);
+
+            selector.Update(new WheelUpdateInput(true, 0f, -0.8f, 0f, 0f, false, CharacterMode.Sandbox));
+            var onRelease = selector.Update(new WheelUpdateInput(false, 0f, 0f, 0f, 0f, false, CharacterMode.Sandbox));
+
+            Assert.IsTrue(onRelease.ShouldSwitch);
+            Assert.AreEqual(WheelSlot.Michael, onRelease.TargetSlot);
+        }
     }
 }
