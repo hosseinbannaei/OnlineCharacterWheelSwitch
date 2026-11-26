@@ -38,20 +38,26 @@ namespace OnlineCharacterWheelSwitch.Shvdn
         {
             try
             {
-                // Suppress vanilla 4th-slot GTA Online trigger every frame.
-                Game.DisableControlThisFrame(Control.SelectCharacterMultiplayer);
-
                 Ped playerPed = Game.Player.Character;
                 if (playerPed == null || !playerPed.Exists())
                     return;
+
+                // Never interfere with Story Mode missions or cutscenes (e.g. mission-forced switches).
+                if (Game.IsMissionActive || Game.IsCutsceneActive)
+                {
+                    _wheelSelector.Reset();
+                    return;
+                }
+
+                // Suppress vanilla 4th-slot GTA Online trigger in free-roam.
+                Game.DisableControlThisFrame(Control.SelectCharacterMultiplayer);
 
                 bool directFourthSlotPressed =
                     Game.IsControlJustPressed(Control.SelectCharacterMultiplayer) ||
                     Function.Call<bool>(Hash.IS_DISABLED_CONTROL_JUST_PRESSED, 0, (int)Control.SelectCharacterMultiplayer);
 
-                bool wheelOpen =
-                    Function.Call<bool>(Hash.HUD_SHOWING_CHARACTER_SWITCH_SELECTION) ||
-                    Game.IsControlPressed(Control.CharacterWheel);
+                bool wheelOpen = Game.IsControlPressed(Control.CharacterWheel)
+                    || Function.Call<bool>(Hash.IS_DISABLED_CONTROL_PRESSED, 0, (int)Control.CharacterWheel);
 
                 float wheelX = GetControlAxisNormalized(Control.WeaponWheelLeftRight);
                 float wheelY = GetControlAxisNormalized(Control.WeaponWheelUpDown);
@@ -68,7 +74,6 @@ namespace OnlineCharacterWheelSwitch.Shvdn
 
                 if (result.SelectedFourthSlot)
                 {
-                    Function.Call(Hash.STOP_PLAYER_SWITCH);
                     Notification.PostTicker("we got the 4th slot", true, true);
                     Log($"Triggered 4th slot notification ({result.Reason}).");
                 }
