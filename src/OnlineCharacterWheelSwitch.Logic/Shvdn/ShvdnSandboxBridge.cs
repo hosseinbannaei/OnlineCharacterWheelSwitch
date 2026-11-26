@@ -1,22 +1,29 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using GTA;
 using GTA.Math;
 using GTA.Native;
 using GTA.UI;
 using Control = GTA.Control;
+using Font = GTA.UI.Font;
 
 namespace OnlineCharacterWheelSwitch.Logic
 {
     /// <summary>
     /// SHVDN3 Enhanced native adapter for sky-zoom switches, custom HUD colors,
-    /// Story/Sandbox blip & mission isolation, and the first-time Rockstar Yes/No alert.
+    /// Story/Sandbox blip & mission isolation, and the first-time Yes/No alert.
     /// </summary>
     public sealed class ShvdnSandboxBridge : ISandboxBridge
     {
         private readonly BoutiqueCreator _creator;
         private readonly List<int> _hiddenStoryBlips = new List<int>();
-        private Scaleform _alertScaleform;
+        private ContainerElement _alertBackdrop;
+        private ContainerElement _alertCard;
+        private ContainerElement _alertAccent;
+        private TextElement _alertTitle;
+        private TextElement _alertBody;
+        private TextElement _alertPrompt;
 
         public ShvdnSandboxBridge(BoutiqueCreator creator)
         {
@@ -179,20 +186,13 @@ namespace OnlineCharacterWheelSwitch.Logic
             Game.DisableAllControlsThisFrame();
             Function.Call(Hash.HIDE_HUD_AND_RADAR_THIS_FRAME);
 
-            if (_alertScaleform == null)
-            {
-                _alertScaleform = new Scaleform("POPUP_WARNING");
-                _alertScaleform.CallFunction(
-                    "SHOW_POPUP_WARNING",
-                    500.0,
-                    "SANDBOX CHARACTER",
-                    "You are switching to a separate Sandbox Character outside of Story Mode. You will need to create your own character first.",
-                    "Press Enter / A to Create Character   |   Press Esc / B to Cancel",
-                    true,
-                    0);
-            }
-
-            _alertScaleform.Render2D();
+            EnsureAlertUi();
+            _alertBackdrop.Draw();
+            _alertCard.Draw();
+            _alertAccent.Draw();
+            _alertTitle.Draw();
+            _alertBody.Draw();
+            _alertPrompt.Draw();
 
             bool confirm =
                 Function.Call<bool>(Hash.IS_DISABLED_CONTROL_JUST_PRESSED, 0, (int)Control.FrontendAccept) ||
@@ -215,6 +215,61 @@ namespace OnlineCharacterWheelSwitch.Logic
             return AlertResponse.None;
         }
 
+        private void EnsureAlertUi()
+        {
+            if (_alertBackdrop != null)
+                return;
+
+            _alertBackdrop = new ContainerElement(
+                new PointF(0f, 0f),
+                new SizeF(1280f, 720f),
+                Color.FromArgb(185, 8, 12, 18),
+                false);
+
+            _alertCard = new ContainerElement(
+                new PointF(640f, 360f),
+                new SizeF(640f, 250f),
+                Color.FromArgb(242, 18, 22, 30),
+                true);
+
+            _alertAccent = new ContainerElement(
+                new PointF(640f, 238f),
+                new SizeF(640f, 6f),
+                Color.FromArgb(255, 0, 147, 255),
+                true);
+
+            _alertTitle = new TextElement(
+                "SANDBOX CHARACTER",
+                new PointF(640f, 258f),
+                0.70f,
+                Color.White,
+                Font.ChaletComprimeCologne,
+                Alignment.Center,
+                true,
+                true);
+
+            _alertBody = new TextElement(
+                "You are switching to a separate Sandbox Character outside of Story Mode. You will need to create your own character first.",
+                new PointF(640f, 320f),
+                0.40f,
+                Color.FromArgb(235, 225, 232, 240),
+                Font.ChaletLondon,
+                Alignment.Center,
+                true,
+                false,
+                560f);
+
+            _alertPrompt = new TextElement(
+                "~g~[Enter / A]~s~  Create Character        ~r~[Esc / Right-Click / B]~s~  Cancel",
+                new PointF(640f, 430f),
+                0.42f,
+                Color.White,
+                Font.ChaletLondon,
+                Alignment.Center,
+                true,
+                false);
+        }
+
         public void EnterBoutiqueCreator(SandboxCharacterProfile profile) =>
             _creator.Enter(profile);
 
@@ -226,8 +281,12 @@ namespace OnlineCharacterWheelSwitch.Logic
 
         public void DisposeAlert()
         {
-            _alertScaleform?.Dispose();
-            _alertScaleform = null;
+            _alertBackdrop = null;
+            _alertCard = null;
+            _alertAccent = null;
+            _alertTitle = null;
+            _alertBody = null;
+            _alertPrompt = null;
         }
 
         private void HideStoryBlips()
