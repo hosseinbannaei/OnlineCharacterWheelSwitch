@@ -1,5 +1,5 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using OnlineCharacterWheelSwitch.Core;
+using OnlineCharacterWheelSwitch.Logic;
 
 namespace OnlineCharacterWheelSwitch.Tests
 {

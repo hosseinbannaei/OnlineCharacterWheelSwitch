@@ -1,6 +1,6 @@
 using System;
 
-namespace OnlineCharacterWheelSwitch.Core
+namespace OnlineCharacterWheelSwitch.Logic
 {
     public readonly struct WheelUpdateInput
     {

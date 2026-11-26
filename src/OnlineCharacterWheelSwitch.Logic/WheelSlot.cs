@@ -1,4 +1,4 @@
-namespace OnlineCharacterWheelSwitch.Core
+namespace OnlineCharacterWheelSwitch.Logic
 {
     public enum WheelSlot
     {
